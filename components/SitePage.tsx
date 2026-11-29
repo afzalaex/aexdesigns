@@ -1,3 +1,5 @@
+import { Fragment } from "react";
+import { EveryDays2025Viewer } from "@/components/EveryDays2025Viewer";
 import {
   EveryDays2026Viewer,
   EveryDaysArtworkCounter,
@@ -108,18 +110,85 @@ function shouldRenderChildPageCards(pageSlug: string): boolean {
   return childPageCardParentSlugs.has(normalizeSlug(pageSlug));
 }
 
-function findEveryDaysCanvasMarkerIndex(blocks: NotionBlock[]): number {
-  return blocks.findIndex((block) => {
-    if (block.type !== "paragraph") {
-      return false;
+function blockPlainText(block: NotionBlock): string {
+  if (block.type === "paragraph") {
+    return joinRichTextPlainText(block.paragraph.rich_text);
+  }
+
+  if (block.type === "heading_1") {
+    return joinRichTextPlainText(block.heading_1.rich_text);
+  }
+
+  if (block.type === "heading_2") {
+    return joinRichTextPlainText(block.heading_2.rich_text);
+  }
+
+  if (block.type === "heading_3") {
+    return joinRichTextPlainText(block.heading_3.rich_text);
+  }
+
+  return "";
+}
+
+function isEveryDaysCanvasMarker(block: NotionBlock): boolean {
+  if (block.type !== "paragraph") {
+    return false;
+  }
+
+  return everyDaysCanvasMarkers.has(
+    normalizeCanvasMarker(joinRichTextPlainText(block.paragraph.rich_text))
+  );
+}
+
+function isYear2025Heading(block: NotionBlock): boolean {
+  return normalizeCanvasMarker(blockPlainText(block)) === "year 2025";
+}
+
+type EveryDaysCanvasSlot = "2026" | "2025";
+
+function findEveryDaysCanvasSlots(blocks: NotionBlock[]): Map<number, EveryDaysCanvasSlot> {
+  const slots = new Map<number, EveryDaysCanvasSlot>();
+  const markerIndexes = blocks.flatMap((block, index) =>
+    isEveryDaysCanvasMarker(block) ? [index] : []
+  );
+
+  let year2025MarkerIndex = -1;
+
+  for (const markerIndex of markerIndexes) {
+    for (let index = markerIndex + 1; index < blocks.length; index += 1) {
+      const block = blocks[index];
+      if (!block) {
+        break;
+      }
+
+      if (isEveryDaysCanvasMarker(block)) {
+        break;
+      }
+
+      if (blockPlainText(block).trim().length === 0) {
+        continue;
+      }
+
+      if (isYear2025Heading(block)) {
+        year2025MarkerIndex = markerIndex;
+      }
+
+      break;
     }
+  }
 
-    const text = normalizeCanvasMarker(
-      joinRichTextPlainText(block.paragraph.rich_text)
-    );
+  const year2026MarkerIndex =
+    markerIndexes.find((index) => index !== year2025MarkerIndex) ?? -1;
 
-    return everyDaysCanvasMarkers.has(text);
-  });
+  if (year2026MarkerIndex >= 0) {
+    slots.set(year2026MarkerIndex, "2026");
+  }
+
+  if (year2025MarkerIndex >= 0) {
+    slots.set(year2025MarkerIndex, "2025");
+  }
+
+  return slots;
 }
 
 function hasChildPageBlocks(blocks: NotionBlock[]): boolean {
@@ -350,20 +419,40 @@ export async function SitePage({ page }: { page: NotionPageData }) {
   const pageClass = toPageClass(page.slug);
   const articleId = `block-${page.id.replace(/-/g, "")}`;
   const topAction = topActionBySlug[page.slug];
-  const everyDaysCanvasMarkerIndex =
-    page.slug === "/every-days" ? findEveryDaysCanvasMarkerIndex(page.blocks) : -1;
-  const blocksBeforeEveryDaysCanvas =
-    everyDaysCanvasMarkerIndex >= 0
-      ? page.blocks.slice(0, everyDaysCanvasMarkerIndex)
+  const everyDaysCanvasSlots =
+    page.slug === "/every-days"
+      ? findEveryDaysCanvasSlots(page.blocks)
+      : new Map<number, EveryDaysCanvasSlot>();
+  const everyDaysCanvasCuts = Array.from(everyDaysCanvasSlots.entries()).sort(
+    (first, second) => first[0] - second[0]
+  );
+  const everyDaysContentSegments: Array<{
+    key: string;
+    blocks: NotionBlock[];
+    canvas: EveryDaysCanvasSlot | null;
+  }> = [];
+  let everyDaysCursor = 0;
+
+  if (page.slug === "/every-days" && everyDaysCanvasCuts.length > 0) {
+    for (const [markerIndex, canvas] of everyDaysCanvasCuts) {
+      everyDaysContentSegments.push({
+        key: `before-${markerIndex}`,
+        blocks: page.blocks.slice(everyDaysCursor, markerIndex),
+        canvas,
+      });
+      everyDaysCursor = markerIndex + 1;
+    }
+  }
+
+  const everyDaysTailBlocks =
+    page.slug === "/every-days" && everyDaysCanvasCuts.length > 0
+      ? page.blocks.slice(everyDaysCursor)
       : page.blocks;
-  const blocksAfterEveryDaysCanvas =
-    everyDaysCanvasMarkerIndex >= 0
-      ? page.blocks.slice(everyDaysCanvasMarkerIndex + 1)
-      : [];
-  const shouldRenderEveryDaysCanvasAtMarker =
-    page.slug === "/every-days" && everyDaysCanvasMarkerIndex >= 0;
+  const hasEveryDays2026CanvasSlot = everyDaysCanvasCuts.some(
+    (entry) => entry[1] === "2026"
+  );
   const shouldRenderEveryDaysCanvasFallback =
-    page.slug === "/every-days" && everyDaysCanvasMarkerIndex < 0;
+    page.slug === "/every-days" && !hasEveryDays2026CanvasSlot;
   const everyDaysLatestArtworkId =
     page.slug === "/every-days" ? getLatestEveryDaysArtworkId() : null;
 
@@ -405,21 +494,32 @@ export async function SitePage({ page }: { page: NotionPageData }) {
         ) : null}
 
         <article id={articleId} className="notion-root max-width">
-          <NotionRenderer
-            blocks={blocksBeforeEveryDaysCanvas}
-            pageSlug={page.slug}
-            routeEntries={routeEntries}
-            childPageCards={childPageCards}
-            hiddenBlockIds={hiddenBlockIds}
-          />
-          {shouldRenderEveryDaysCanvasAtMarker ? (
-            <ScrollRevealItem>
-              <EveryDays2026Viewer />
-            </ScrollRevealItem>
-          ) : null}
-          {blocksAfterEveryDaysCanvas.length > 0 ? (
+          {everyDaysContentSegments.map((segment) => (
+            <Fragment key={segment.key}>
+              {segment.blocks.length > 0 ? (
+                <NotionRenderer
+                  blocks={segment.blocks}
+                  pageSlug={page.slug}
+                  routeEntries={routeEntries}
+                  childPageCards={childPageCards}
+                  hiddenBlockIds={hiddenBlockIds}
+                />
+              ) : null}
+              {segment.canvas === "2026" ? (
+                <ScrollRevealItem>
+                  <EveryDays2026Viewer />
+                </ScrollRevealItem>
+              ) : null}
+              {segment.canvas === "2025" ? (
+                <ScrollRevealItem>
+                  <EveryDays2025Viewer />
+                </ScrollRevealItem>
+              ) : null}
+            </Fragment>
+          ))}
+          {everyDaysTailBlocks.length > 0 ? (
             <NotionRenderer
-              blocks={blocksAfterEveryDaysCanvas}
+              blocks={everyDaysTailBlocks}
               pageSlug={page.slug}
               routeEntries={routeEntries}
               childPageCards={childPageCards}
