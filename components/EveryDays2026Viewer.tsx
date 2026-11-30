@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import styles from "./EveryDays2026Viewer.module.css";
+import { MinimalScrollListbox } from "./MinimalScrollListbox";
 
 const COLLECTION_URL = "/data/collection-2026.json";
 const P5_SCRIPT_URL = "https://cdn.jsdelivr.net/npm/p5@1.11.3/lib/p5.min.js";
@@ -737,36 +738,29 @@ export function EveryDays2026Viewer() {
           </span>
         </button>
         {isSelectorOpen ? (
-          <div className={styles.selectorMenuShell}>
-            <div
-              id={selectorId}
-              className={styles.selectorMenu}
-              role="listbox"
-              aria-label="Artwork selector"
-            >
-              {selectorArtworks.map((artwork) => {
-                const isSelected = artwork.id === selectedId;
+          <MinimalScrollListbox id={selectorId} ariaLabel="Artwork selector">
+            {selectorArtworks.map((artwork) => {
+              const isSelected = artwork.id === selectedId;
 
-                return (
-                  <button
-                    key={artwork.id}
-                    type="button"
-                    role="option"
-                    aria-selected={isSelected}
-                    className={`${styles.selectorOption}${isSelected ? ` ${styles.selectorOptionActive}` : ""}`}
-                    onClick={() => {
-                      shouldFollowLatestRef.current =
-                        artwork.id === getLatestArtworkId(artworks);
-                      setSelectedId(artwork.id);
-                      setIsSelectorOpen(false);
-                    }}
-                  >
-                    {formatArtworkLabel(artwork)}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+              return (
+                <button
+                  key={artwork.id}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  className={`${styles.selectorOption}${isSelected ? ` ${styles.selectorOptionActive}` : ""}`}
+                  onClick={() => {
+                    shouldFollowLatestRef.current =
+                      artwork.id === getLatestArtworkId(artworks);
+                    setSelectedId(artwork.id);
+                    setIsSelectorOpen(false);
+                  }}
+                >
+                  {formatArtworkLabel(artwork)}
+                </button>
+              );
+            })}
+          </MinimalScrollListbox>
         ) : null}
       </div>
 
