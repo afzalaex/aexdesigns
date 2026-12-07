@@ -1,9 +1,15 @@
 {
   "artworks": [
     {
+      "id": 1054,
+      "file": "1054.js",
+      "name": "Paxel",
+      "description": "Click to evolve"
+    },
+    {
       "id": 1053,
-      "file": "1053.js",
       "name": "Hexel",
+      "file": "1053.js",
       "description": "Click to evolve"
     },
     {
