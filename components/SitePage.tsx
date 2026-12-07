@@ -318,7 +318,7 @@ const topActionBySlug: Record<string, TopActionConfig> = {
     metaLabel: "License",
     releaseYear: 2024,
     buttonClassName: "get-button",
-    buttonHref: "https://store.aex.design/l//p5nels",
+    buttonHref: "https://store.aex.design/l/p5nels",
     buttonLabel: "Get-Free",
   },
   "/typecheck": {
@@ -390,7 +390,7 @@ const topActionBySlug: Record<string, TopActionConfig> = {
     metaLabel: "License",
     releaseYear: 2021,
     buttonClassName: "get-button",
-    buttonHref: "https://store.aex.design/l//designassetpack1",
+    buttonHref: "https://store.aex.design/l/designassetpack1",
     buttonLabel: "Get-Free",
   },
   "/designassetpack1": {
@@ -399,7 +399,7 @@ const topActionBySlug: Record<string, TopActionConfig> = {
     metaLabel: "License",
     releaseYear: 2021,
     buttonClassName: "get-button",
-    buttonHref: "https://store.aex.design/l//designassetpack1",
+    buttonHref: "https://store.aex.design/l/designassetpack1",
     buttonLabel: "Get-Free",
   },
 };

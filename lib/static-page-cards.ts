@@ -122,11 +122,6 @@ export function hrefToCardKey(raw: string): string | null {
   return cleaned || "/";
 }
 
-/** @deprecated Use hrefToCardKey */
-export function hrefToPath(raw: string): string | null {
-  return hrefToCardKey(raw);
-}
-
 function normalizeParentSlug(pageSlug: string): string {
   // Host keys like "store.aex.design" must not get a leading slash.
   if (/^[a-z0-9.-]+\.[a-z]{2,}(\/|$)/i.test(pageSlug.trim())) {

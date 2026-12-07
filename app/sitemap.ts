@@ -12,6 +12,7 @@ const staticSlugs = ["/typeplayground", "/ta", "/da", "/archive"];
  */
 const redirectedSlugs = new Set([
   "/assets",
+  "/collections/pixcapes",
   "/type-playground",
   "/designassetpack1",
   "/designassetpack2",

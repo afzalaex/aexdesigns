@@ -8,12 +8,6 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: "/",
-      disallow: [
-        // Private revalidation endpoint
-        "/api/notion-revalidate",
-        // Next.js internal static files (JS chunks, CSS, fonts in /media/, etc.)
-        "/_next/static/",
-      ],
     },
     // Canonical sitemap includes /ta (Tools/Assets), not legacy /assets
     sitemap: new URL("/sitemap.xml", siteUrl).toString(),

@@ -20,8 +20,194 @@ type RouteMapEntry = {
   pageId?: string;
 };
 
-const staticRouteSlugs = new Set(["/typeplayground"]);
+const staticRouteSlugs = new Set(["/typeplayground", "/type-playground"]);
 const hiddenRouteSlugPattern = /-type-tester$/i;
+
+type PageMetadataOverride = {
+  title: string;
+  description?: string;
+  fallbackDescription?: string;
+};
+
+const pageMetadataBySlug: Record<string, PageMetadataOverride> = {
+  "/ta": {
+    title: "Tools/Assets",
+    fallbackDescription: "Tools and digital assets for the internet",
+  },
+  "/assets": {
+    title: "Tools/Assets",
+    fallbackDescription: "Tools and digital assets for the internet",
+  },
+  "/da": {
+    title: "Design/Art",
+    description: "Explore my design and art related projects",
+  },
+  "/archive": {
+    title: "Archive",
+    description: "Writings on design/art, internet, philosophy & more",
+  },
+  "/about": {
+    title: "About",
+    description:
+      "I'm Afzal, an internet artist/designer/craftsman. Aex Designs is my digital playground/archive/canvas, where I share experiments, wip, releases, writings, and more.",
+  },
+  "/every-days": {
+    title: "e/very days",
+    description:
+      "A daily art practice. Primarily generative art rooted in abstraction. The name is an ode to e/acc.",
+  },
+  "/pixcapes": {
+    title: "Pixcapes",
+    description: "Scapes from the pixel world, generated via p5js.",
+  },
+  "/emopepen": {
+    title: "Emopepen",
+    description: "Opepen X Emoji remix",
+  },
+  "/remix": {
+    title: "Derivatives/Remixes",
+    description: "Artworks that are derived/remixed from other artworks",
+  },
+  "/aexthetics": {
+    title: "Aexthetics",
+    description: "“Philosophical” art",
+  },
+  "/cc": {
+    title: "Commission/Collab Works",
+    description: "Commissions & collaborations archive",
+  },
+  "/p5nels": {
+    title: "P5NELS",
+    description: "50 free abstract mobile wallpapers",
+  },
+  "/typecheck": {
+    title: "TypeCheck",
+    description: "A font NFT derivative of the Checks art",
+  },
+  "/dsp2": {
+    title: "Design Asset Pack #2",
+    description: "20 abstract kinetic patterns",
+  },
+  "/nounty": {
+    title: "Nounty",
+    description: "First ever ready to use Nounish themed font",
+  },
+  "/aexpective": {
+    title: "AEXPECTIVE",
+    description: "Geometric font with some perspective",
+  },
+  "/aextract": {
+    title: "Aextract",
+    description: "A bold, geometric and modular font",
+  },
+  "/aextract36": {
+    title: "AEXTRACT 36",
+    description: "Free modular geometric font",
+  },
+  "/dsp1": {
+    title: "Design Asset Pack #1",
+    description: "20 free abstract marks for your next creative project",
+  },
+  "/archive/2025": {
+    title: "2025 - A Good Run",
+    description: "Another year of trying to make it as an artist",
+  },
+  "/archive/imadearteveryday": {
+    title: "I made art every day for a year",
+    description: "I made art every day for a year, what changed?",
+  },
+  "/archive/wtfisanartcourse": {
+    title: "WTF is an Art Course?",
+    description: "True artists don't go to art schools.",
+  },
+  "/archive/everydays": {
+    title: "e/very days",
+    description: "e/acc can change the world, e/very days can change your creative life",
+  },
+  "/archive/stealtheiraudience": {
+    title: "Steal Their Audience",
+    description: "One way to build an audience is to steal from those who have one",
+  },
+  "/archive/output": {
+    title: "Output > Input",
+    description:
+      "In creative domains, all that matters is what you create(Output), not how much time you took or what tools you used(Input)",
+  },
+  "/archive/ageofjudgement": {
+    title: "Age of Judgement",
+    description: "AI age, the age of judgement, direction, and taste",
+  },
+  "/archive/pfp": {
+    title: "PFP: Proliferation Prime",
+    description:
+      "PFP Projects, not about Profile Picture Projects but about Proliferation Prime Projects",
+  },
+  "/archive/curatoreconomy": {
+    title: "Curator Economy",
+    description:
+      "In an era where there's a digital abundance of everything on the internet, curation becomes as rewarding as creation",
+  },
+  "/archive/nft": {
+    title: "NFT: Not For Trade",
+    description: "NFT might die as a trade but will live as a tech",
+  },
+  "/archive/influencer": {
+    title: "Influencer",
+    description: "Influencers sell influence. Creators sell creations",
+  },
+  "/archive/innovation": {
+    title: "Innovation",
+    description:
+      "Original craft is a remix of inspiration. Innovative craft is a remix of intuition and inspiration",
+  },
+  "/archive/constraints": {
+    title: "Constraints",
+    description: "Creativity goes hand in hand with constraints, not freedom",
+  },
+  "/archive/way": {
+    title: "Way",
+    description:
+      "You need to find and go your own way, following a prescribed way might never lead to your destination",
+  },
+  "/archive/repetition": {
+    title: "Repetition",
+    description: "Repetition wields the strongest influence over the human mind",
+  },
+  "/archive/craft": {
+    title: "Craft - Commercial vs Contributory",
+    description: "Commercial craft makes money. Contributory craft makes impact",
+  },
+  "/archive/identity": {
+    title: "Identity",
+    description: "Your unique identity lies at the intersection of your passions",
+  },
+  "/archive/community": {
+    title: "Community",
+    description: "Community is where everyone is an artist and audience at the same time",
+  },
+  "/archive/excellence": {
+    title: "Excellence - Technical vs Creative",
+    description: "Technical excellence executes. Creative excellence experiments",
+  },
+  "/archive/ip": {
+    title: "IP - Prohibit vs Proliferate",
+    description: "Copyright allows prohibition, CC0 allows proliferation",
+  },
+  "/archive/value": {
+    title: "Value - Craftsman vs Businessman",
+    description:
+      "Creating value isn't enough. You also need to capture some of the value you create — Peter Thiel",
+  },
+  "/archive/growth": {
+    title: "Growth - Random vs Compound",
+    description:
+      "What people call success is sometimes randomness and often times a compound of failures",
+  },
+  "/archive/p-o-p": {
+    title: "POP",
+    description: "Portfolio of products > Portfolio of clients",
+  },
+};
 
 function readRouteMapSlugs(): string[] {
   const entries = (Array.isArray(routeMap) ? routeMap : []) as RouteMapEntry[];
@@ -67,220 +253,12 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   }
 
   const url = new URL(page.slug, getSiteUrl()).toString();
-  let pageTitle = page.title;
-  let pageDescription = page.description?.trim() || "Intangible internet things by Afzal";
-
-  if (slug === "/ta" || slug === "/assets") {
-    pageTitle = "Tools/Assets";
-    if (!page.description?.trim()) {
-      pageDescription = "Tools and digital assets for the internet";
-    }
-  }
-
-  if (slug === "/da") {
-    pageTitle = "Design/Art";
-    pageDescription = "Explore my design and art related projects";
-  }
-
-  if (slug === "/archive") {
-    pageTitle = "Archive";
-    pageDescription = "Writings on design/art, internet, philosophy & more";
-  }
-
-  if (slug === "/about") {
-    pageTitle = "About";
-    pageDescription = "I'm Afzal, an internet artist/designer/craftsman. Aex Designs is my digital playground/archive/canvas, where I share experiments, wip, releases, writings, and more.";
-  }
-
-  if (slug === "/every-days") {
-    pageTitle = "e/very days";
-    pageDescription = "A daily art practice. Primarily generative art rooted in abstraction. The name is an ode to e/acc.";
-  }
-
-  if (slug === "/pixcapes") {
-    pageTitle = "Pixcapes";
-    pageDescription = "Scapes from the pixel world, generated via p5js.";
-  }
-
-  if (slug === "/emopepen") {
-    pageTitle = "Emopepen";
-    pageDescription = "Opepen X Emoji remix";
-  }
-
-  if (slug === "/remix") {
-    pageTitle = "Derivatives/Remixes";
-    pageDescription = "Artworks that are derived/remixed from other artworks";
-  }
-
-  if (slug === "/aexthetics") {
-    pageTitle = "Aexthetics";
-    pageDescription = "“Philosophical” art";
-  }
-
-  if (slug === "/cc") {
-    pageTitle = "Commission/Collab Works";
-    pageDescription = "Commissions & collaborations archive";
-  }
-
-  if (slug === "/p5nels") {
-    pageTitle = "P5NELS";
-    pageDescription = "50 free abstract mobile wallpapers";
-  }
-
-  if (slug === "/typecheck") {
-    pageTitle = "TypeCheck";
-    pageDescription = "A font NFT derivative of the Checks art";
-  }
-
-  if (slug === "/dsp2") {
-    pageTitle = "Design Asset Pack #2";
-    pageDescription = "20 abstract kinetic patterns";
-  }
-
-  if (slug === "/nounty") {
-    pageTitle = "Nounty";
-    pageDescription = "First ever ready to use Nounish themed font";
-  }
-
-  if (slug === "/aexpective") {
-    pageTitle = "AEXPECTIVE";
-    pageDescription = "Geometric font with some perspective";
-  }
-
-  if (slug === "/aextract") {
-    pageTitle = "Aextract";
-    pageDescription = "A bold, geometric and modular font";
-  }
-
-  if (slug === "/aextract36") {
-    pageTitle = "AEXTRACT 36";
-    pageDescription = "Free modular geometric font";
-  }
-
-  if (slug === "/dsp1") {
-    pageTitle = "Design Asset Pack #1";
-    pageDescription = "20 free abstract marks for your next creative project";
-  }
-
-  if (slug === "/typeplayground") {
-    pageTitle = "Type Playground";
-    pageDescription = "Explore the Type";
-  }
-
-  if (slug === "/archive/2025") {
-    pageTitle = "2025 - A Good Run";
-    pageDescription = "Another year of trying to make it as an artist";
-  }
-
-  if (slug === "/archive/imadearteveryday") {
-    pageTitle = "I made art every day for a year";
-    pageDescription = "I made art every day for a year, what changed?";
-  }
-
-  if (slug === "/archive/wtfisanartcourse") {
-    pageTitle = "WTF is an Art Course?";
-    pageDescription = "True artists don't go to art schools.";
-  }
-
-  if (slug === "/archive/everydays") {
-    pageTitle = "e/very days";
-    pageDescription = "e/acc can change the world, e/very days can change your creative life";
-  }
-
-  if (slug === "/archive/stealtheiraudience") {
-    pageTitle = "Steal Their Audience";
-    pageDescription = "One way to build an audience is to steal from those who have one";
-  }
-
-  if (slug === "/archive/output") {
-    pageTitle = "Output > Input";
-    pageDescription = "In creative domains, all that matters is what you create(Output), not how much time you took or what tools you used(Input)";
-  }
-
-  if (slug === "/archive/ageofjudgement") {
-    pageTitle = "Age of Judgement";
-    pageDescription = "AI age, the age of judgement, direction, and taste";
-  }
-
-  if (slug === "/archive/pfp") {
-    pageTitle = "PFP: Proliferation Prime";
-    pageDescription = "PFP Projects, not about Profile Picture Projects but about Proliferation Prime Projects";
-  }
-
-  if (slug === "/archive/curatoreconomy") {
-    pageTitle = "Curator Economy";
-    pageDescription = "In an era where there's a digital abundance of everything on the internet, curation becomes as rewarding as creation";
-  }
-
-  if (slug === "/archive/nft") {
-    pageTitle = "NFT: Not For Trade";
-    pageDescription = "NFT might die as a trade but will live as a tech";
-  }
-
-  if (slug === "/archive/influencer") {
-    pageTitle = "Influencer";
-    pageDescription = "Influencers sell influence. Creators sell creations";
-  }
-
-  if (slug === "/archive/innovation") {
-    pageTitle = "Innovation";
-    pageDescription = "Original craft is a remix of inspiration. Innovative craft is a remix of intuition and inspiration";
-  }
-
-  if (slug === "/archive/constraints") {
-    pageTitle = "Constraints";
-    pageDescription = "Creativity goes hand in hand with constraints, not freedom";
-  }
-
-  if (slug === "/archive/way") {
-    pageTitle = "Way";
-    pageDescription = "You need to find and go your own way, following a prescribed way might never lead to your destination";
-  }
-
-  if (slug === "/archive/repetition") {
-    pageTitle = "Repetition";
-    pageDescription = "Repetition wields the strongest influence over the human mind";
-  }
-
-  if (slug === "/archive/craft") {
-    pageTitle = "Craft - Commercial vs Contributory";
-    pageDescription = "Commercial craft makes money. Contributory craft makes impact";
-  }
-
-  if (slug === "/archive/identity") {
-    pageTitle = "Identity";
-    pageDescription = "Your unique identity lies at the intersection of your passions";
-  }
-
-  if (slug === "/archive/community") {
-    pageTitle = "Community";
-    pageDescription = "Community is where everyone is an artist and audience at the same time";
-  }
-
-  if (slug === "/archive/excellence") {
-    pageTitle = "Excellence - Technical vs Creative";
-    pageDescription = "Technical excellence executes. Creative excellence experiments";
-  }
-
-  if (slug === "/archive/ip") {
-    pageTitle = "IP - Prohibit vs Proliferate";
-    pageDescription = "Copyright allows prohibition, CC0 allows proliferation";
-  }
-
-  if (slug === "/archive/value") {
-    pageTitle = "Value - Craftsman vs Businessman";
-    pageDescription = "Creating value isn't enough. You also need to capture some of the value you create — Peter Thiel";
-  }
-
-  if (slug === "/archive/growth") {
-    pageTitle = "Growth - Random vs Compound";
-    pageDescription = "What people call success is sometimes randomness and often times a compound of failures";
-  }
-
-  if (slug === "/archive/p-o-p") {
-    pageTitle = "POP";
-    pageDescription = "Portfolio of products > Portfolio of clients";
-  }
+  const override = pageMetadataBySlug[slug];
+  const notionDescription = page.description?.trim();
+  const pageTitle = override?.title ?? page.title;
+  const pageDescription =
+    override?.description ??
+    (notionDescription || override?.fallbackDescription || "Intangible internet things by Afzal");
 
   return {
     title: pageTitle,

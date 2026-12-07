@@ -18,14 +18,12 @@ type BreadcrumbItem = {
 const labelOverrides: Record<string, string> = {
   "/": "Home",
   "/cc": "CC",
-  "/ccarchive": "CC Archive",
   "/da": "Design/Art",
   "/ta": "Tools/Assets",
   "/assets": "Tools/Assets",
   "/ig": "IG",
   "/gh": "GH",
   "/typeplayground": "Type Playground",
-  "/type-playground": "Type Playground",
 };
 
 const socialLinks = [
@@ -69,7 +67,6 @@ const virtualParentBySlug: Record<string, BreadcrumbItem> = {
   "/remix": { href: "/da", label: "Design/Art" },
   "/typecheck": { href: "/ta", label: "Tools/Assets" },
   "/typeplayground": { href: "/ta", label: "Tools/Assets" },
-  "/type-playground": { href: "/ta", label: "Tools/Assets" },
 };
 
 function normalizeSlug(raw: string): string {

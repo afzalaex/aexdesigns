@@ -6,7 +6,7 @@ import path from "node:path";
 const sitemapUrl = process.argv[2] ?? "https://aex.design/sitemap.xml";
 const outputFile = process.argv[3] ?? "content/route-map.json";
 const hiddenSlugPattern = /-type-tester$/i;
-const excludedStaticSlugs = new Set(["/typeplayground"]);
+const excludedStaticSlugs = new Set(["/typeplayground", "/type-playground"]);
 
 function normalizeSlug(raw) {
   const withoutDomain = String(raw).trim().replace(/^https?:\/\/[^/]+/i, "");
