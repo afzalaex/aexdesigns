@@ -13,11 +13,11 @@ import {
   type ReactNode,
 } from "react";
 
-const initialRevealOffsetPx = 320;
-const sequentialRevealGapMs = 45;
-const imageReadyTimeoutMs = 800;
+const initialRevealOffsetPx = 800;
+const sequentialRevealGapMs = 70;
+const imageReadyTimeoutMs = 3000;
 const cardRevealObserverMarginPx = 120;
-const gridImageLoadOffsetPx = 800;
+const gridImageLoadOffsetPx = initialRevealOffsetPx;
 
 type SequentialCardGridImageSource = {
   primarySrc?: string;
@@ -89,16 +89,17 @@ function shouldSkipTargetImageWait(target: HTMLElement): boolean {
 function waitForImageReady(image: HTMLImageElement): Promise<void> {
   const source = image.currentSrc || image.src;
 
-  if (!source || image.loading === "lazy" || image.complete) {
+  if (!source || image.complete) {
     return Promise.resolve();
   }
 
   return new Promise((resolve) => {
+    const loader = new window.Image();
     let timeoutId: number | null = null;
 
     const finish = () => {
-      image.removeEventListener("load", finish);
-      image.removeEventListener("error", finish);
+      loader.removeEventListener("load", finish);
+      loader.removeEventListener("error", finish);
 
       if (timeoutId !== null) {
         window.clearTimeout(timeoutId);
@@ -108,10 +109,12 @@ function waitForImageReady(image: HTMLImageElement): Promise<void> {
     };
 
     timeoutId = window.setTimeout(finish, imageReadyTimeoutMs);
-    image.addEventListener("load", finish, { once: true });
-    image.addEventListener("error", finish, { once: true });
+    loader.addEventListener("load", finish, { once: true });
+    loader.addEventListener("error", finish, { once: true });
+    loader.decoding = "async";
+    loader.src = source;
 
-    if (image.complete) {
+    if (loader.complete) {
       finish();
     }
   });
@@ -311,7 +314,7 @@ export function ScrollRevealScope({ children }: { children: ReactNode }) {
       await waitFrame();
 
       if ("fonts" in document) {
-        await Promise.race([document.fonts.ready, waitMs(400)]);
+        await document.fonts.ready;
       }
 
       for (const target of initialTargets) {

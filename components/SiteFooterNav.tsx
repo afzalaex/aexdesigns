@@ -230,7 +230,7 @@ export function SiteSocialFooter() {
       });
     });
 
-    const fallbackTimer = window.setTimeout(show, 1500);
+    const fallbackTimer = window.setTimeout(show, 5000);
 
     return () => {
       cancelled = true;
