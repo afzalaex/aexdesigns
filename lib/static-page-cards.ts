@@ -1,3 +1,5 @@
+import { normalizeSlug } from "@/lib/notion-utils";
+
 /**
  * Card presentation for Notion entries that aren't child pages.
  *
@@ -114,12 +116,7 @@ export function hrefToCardKey(raw: string): string | null {
     return null;
   }
 
-  const withoutQuery = trimmed.split(/[?#]/)[0] ?? "";
-  const withSlash = withoutQuery.startsWith("/")
-    ? withoutQuery
-    : `/${withoutQuery}`;
-  const cleaned = withSlash.replace(/\/+/g, "/").replace(/\/$/, "");
-  return cleaned || "/";
+  return normalizeSlug(trimmed);
 }
 
 function normalizeParentSlug(pageSlug: string): string {

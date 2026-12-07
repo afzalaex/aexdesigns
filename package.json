@@ -9,7 +9,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "lint": "eslint .",
     "typecheck": "tsc --noEmit",
+    "test": "tsc -p tests/tsconfig.tests.json && node --test node_modules/.cache/aex-tests/tests/smoke.test.js",
     "sync:collection-2026": "node scripts/sync-collection-2026.mjs",
     "seed:route-map": "node scripts/seed-route-map-from-sitemap.mjs",
     "fill:route-map-live": "node scripts/fill-route-map-from-live-site.mjs"
@@ -22,9 +24,12 @@
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@eslint/eslintrc": "^3.3.7",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^15.5.12",
     "typescript": "^5.6.0"
   }
 }

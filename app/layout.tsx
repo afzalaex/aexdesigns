@@ -139,6 +139,9 @@ export default function RootLayout({
             __html: JSON.stringify(siteStructuredData),
           }}
         />
+        <noscript>
+          <style>{".scroll-reveal-item > *, .site-social-footer { opacity: 1 !important; transform: none !important; animation: none !important; }"}</style>
+        </noscript>
         <div className="site-root">
           <SiteNav />
           <SiteBreadcrumbBar />

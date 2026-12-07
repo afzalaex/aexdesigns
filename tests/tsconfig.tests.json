@@ -1,0 +1,17 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "rootDir": "..",
+    "outDir": "../node_modules/.cache/aex-tests",
+    "incremental": false
+  },
+  "include": [
+    "./**/*.ts",
+    "../lib/fonts.ts",
+    "../lib/notion-images.ts",
+    "../lib/notion-utils.ts"
+  ]
+}

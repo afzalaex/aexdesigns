@@ -304,6 +304,7 @@ export function DraggableErrorIcon() {
         ref={svgRef}
         className="error-media__canvas"
         viewBox={`0 0 ${STAGE_WIDTH} ${STAGE_HEIGHT}`}
+        role="group"
         aria-label="Draggable 404 icon pieces"
       >
         <g transform={`translate(${BASE_OFFSET_X} ${BASE_OFFSET_Y})`}>
@@ -321,7 +322,8 @@ export function DraggableErrorIcon() {
                 transform={`translate(${position.x} ${position.y})`}
                 role="button"
                 tabIndex={0}
-                aria-label={`Drag icon piece ${index + 1}`}
+                aria-label={`Icon piece ${index + 1}, use arrow keys to move or Home to reset`}
+                aria-keyshortcuts="ArrowUp ArrowRight ArrowDown ArrowLeft Home"
                 onPointerDown={(event) => handlePointerDown(event, shapeId)}
                 onPointerMove={handlePointerMove}
                 onPointerUp={handlePointerUp}

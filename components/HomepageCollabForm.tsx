@@ -1,7 +1,7 @@
 "use client";
 
 import type { CSSProperties, ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import styles from "./HomepageLayout.module.css";
 
@@ -31,8 +31,28 @@ export function HomepageCollabForm({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [statusTone, setStatusTone] = useState<"success" | "error" | null>(null);
+  const titleId = useId();
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
+  const wasOpenRef = useRef(false);
   const buttonClassName = className ?? styles.contactButton;
   const buttonLabel = children ?? "Contact";
+
+  useEffect(() => {
+    if (isOpen) {
+      wasOpenRef.current = true;
+      const frameId = window.requestAnimationFrame(() => {
+        nameInputRef.current?.focus();
+      });
+      return () => window.cancelAnimationFrame(frameId);
+    }
+
+    if (wasOpenRef.current) {
+      wasOpenRef.current = false;
+      triggerRef.current?.focus();
+    }
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -42,6 +62,43 @@ export function HomepageCollabForm({
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         setIsOpen(false);
+        return;
+      }
+
+      if (event.key !== "Tab") {
+        return;
+      }
+
+      const modal = modalRef.current;
+      if (!modal) {
+        return;
+      }
+
+      const focusable = Array.from(
+        modal.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input:not([disabled]):not([tabindex="-1"]), textarea:not([disabled]), a[href], select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((element) => !element.hasAttribute("aria-hidden"));
+
+      if (focusable.length === 0) {
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+
+      if (event.shiftKey) {
+        if (!active || active === first || !modal.contains(active)) {
+          event.preventDefault();
+          last.focus();
+        }
+        return;
+      }
+
+      if (!active || active === last || !modal.contains(active)) {
+        event.preventDefault();
+        first.focus();
       }
     }
 
@@ -120,7 +177,10 @@ export function HomepageCollabForm({
   return (
     <>
       <button
+        ref={triggerRef}
         aria-label={ariaLabel}
+        aria-haspopup="dialog"
+        aria-expanded={isOpen}
         className={buttonClassName}
         style={style}
         type="button"
@@ -133,15 +193,16 @@ export function HomepageCollabForm({
         ? createPortal(
             <div className={styles.contactOverlay} role="presentation" onClick={handleClose}>
               <div
+                ref={modalRef}
                 className={styles.contactModal}
                 role="dialog"
                 aria-modal="true"
-                aria-labelledby="homepage-contact-title"
+                aria-labelledby={titleId}
                 onClick={(event) => event.stopPropagation()}
               >
                 <div className={styles.contactModalHeader}>
                   <div className={styles.contactModalCopy}>
-                    <p id="homepage-contact-title" className={styles.mailBoxTitle}>
+                    <p id={titleId} className={styles.mailBoxTitle}>
                       {dialogTitle}
                     </p>
                   </div>
@@ -171,6 +232,7 @@ export function HomepageCollabForm({
                     <label className={styles.field}>
                       <span className={styles.fieldLabel}>Name</span>
                       <input
+                        ref={nameInputRef}
                         className={styles.fieldInput}
                         type="text"
                         name="name"
@@ -216,6 +278,7 @@ export function HomepageCollabForm({
                           statusTone === "error" ? styles.formStatusError : styles.formStatusSuccess
                         }`}
                         role={statusTone === "error" ? "alert" : "status"}
+                        aria-atomic="true"
                       >
                         {statusMessage}
                       </p>

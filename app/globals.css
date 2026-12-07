@@ -391,11 +391,19 @@ a.site-breadcrumb-bar__label:focus-visible {
   display: contents;
 }
 
+@keyframes scroll-reveal-autoshow {
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
 .scroll-reveal-item > * {
   min-width: 0;
   opacity: 0;
   transform: translate3d(0, 8px, 0);
   will-change: opacity, transform;
+  animation: scroll-reveal-autoshow 220ms ease-out 1.2s forwards;
 }
 
 .scroll-reveal-item > .notion-heading__anchor {
@@ -407,11 +415,13 @@ a.site-breadcrumb-bar__label:focus-visible {
 
 .scroll-reveal-target {
   min-width: 0;
+  animation: none;
 }
 
 .scroll-reveal-target.is-visible {
   opacity: 1;
   transform: translate3d(0, 0, 0);
+  will-change: auto;
   transition:
     opacity 220ms ease-out,
     transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -420,6 +430,8 @@ a.site-breadcrumb-bar__label:focus-visible {
 .scroll-reveal-item[data-scroll-reveal-visible="true"] > * {
   opacity: 1;
   transform: translate3d(0, 0, 0);
+  will-change: auto;
+  animation: none;
   transition:
     opacity 220ms ease-out,
     transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -899,6 +911,8 @@ h3.notion-heading {
 
   .scroll-reveal-item > * {
     transform: none;
+    animation-duration: 120ms;
+    animation-timing-function: linear;
   }
   .scroll-reveal-target.is-visible,
   .scroll-reveal-item[data-scroll-reveal-visible="true"] > * {
@@ -1092,6 +1106,11 @@ figure.notion-embed {
   outline: none;
 }
 
+.aex-type-tester__range:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 4px;
+}
+
 .aex-type-tester__range::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
@@ -1134,6 +1153,10 @@ figure.notion-embed {
   cursor: text;
   caret-color: #fff;
   transition: opacity 120ms ease-in;
+}
+
+.aex-type-tester__shell:has(.aex-type-tester__input:focus-visible) {
+  border-color: #fff;
 }
 
 .aex-type-tester__input:focus {
@@ -1285,6 +1308,11 @@ figure.notion-embed {
 .error-piece {
   cursor: grab;
   outline: none;
+}
+
+.error-piece:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 4px;
 }
 
 .error-piece.is-dragging {

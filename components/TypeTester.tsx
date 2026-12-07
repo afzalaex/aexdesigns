@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from "react";
 type TypeTesterProps = {
   id: string;
   fontFamily: string;
-  fontWoff2: string;
   defaultText?: string;
   fontSizePx?: number;
   lineHeight?: number;
@@ -19,7 +18,6 @@ function escapeFontFamily(value: string): string {
 export function TypeTester({
   id,
   fontFamily,
-  fontWoff2,
   defaultText = "Type Your Own",
   fontSizePx = 60,
   lineHeight = 1.12,
@@ -28,6 +26,7 @@ export function TypeTester({
   const [currentFontSize, setCurrentFontSize] = useState<number>(fontSizePx);
   const [isFocused, setIsFocused] = useState(false);
   const inputRef = useRef<HTMLDivElement | null>(null);
+  const normalizedFontFamily = escapeFontFamily(fontFamily);
   const minFontSize = 10;
   const maxFontSize = 100;
 
@@ -67,6 +66,7 @@ export function TypeTester({
             max={maxFontSize}
             step={1}
             value={currentFontSize}
+            aria-valuetext={`${currentFontSize}px`}
             onChange={(event) => setCurrentFontSize(Number(event.target.value))}
           />
           <span className="aex-type-tester__value">{currentFontSize}px</span>
@@ -78,12 +78,15 @@ export function TypeTester({
           suppressContentEditableWarning
           spellCheck={false}
           role="textbox"
-          aria-label="Type tester input"
+          aria-multiline="true"
+          aria-label={
+            normalizedFontFamily ? `${normalizedFontFamily} type tester` : "Type tester input"
+          }
           data-placeholder={defaultText}
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
           style={{
-            fontFamily: `'${escapeFontFamily(fontFamily)}', 'Space Mono', monospace`,
+            fontFamily: `'${normalizedFontFamily}', 'Space Mono', monospace`,
             fontSize: `${currentFontSize}px`,
             lineHeight,
             color: textColor,

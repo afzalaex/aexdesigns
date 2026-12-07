@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { Client, isFullBlock, isFullPage } from "@notionhq/client";
 import type {
@@ -8,6 +9,12 @@ import type {
   RichTextItemResponse,
 } from "@notionhq/client/build/src/api-endpoints";
 import routeMap from "@/content/route-map.json";
+import {
+  compactPageId,
+  isHiddenRouteSlug,
+  joinRichText,
+  normalizeSlug,
+} from "@/lib/notion-utils";
 
 export type RouteEntry = {
   slug: string;
@@ -93,12 +100,23 @@ const childBlockFetchConcurrency =
     : 4;
 export const NOTION_ROUTES_TAG = "notion-routes";
 export const NOTION_PAGES_TAG = "notion-pages";
+export type NotionImageKind = "block" | "page";
+
+const NOTION_IMAGE_URL_CACHE_TTL_SECONDS = 45 * 60;
+const NOTION_IMAGE_URL_CACHE_TTL_MS = NOTION_IMAGE_URL_CACHE_TTL_SECONDS * 1000;
+const ALLOWED_NOTION_IMAGE_HOSTS = new Set([
+  "secure.notion-static.com",
+  "prod-files-secure.s3.us-west-2.amazonaws.com",
+]);
+
 let routesCache: TimedCacheEntry<RouteEntry[]> | undefined;
 const pageCache = new Map<string, TimedCacheEntry<NotionPageData | null>>();
 let routesRefreshPromise: Promise<RouteEntry[]> | undefined;
 const pageRefreshPromises = new Map<string, Promise<NotionPageData | null>>();
 const childPageCardCache = new Map<string, TimedCacheEntry<ChildPageCard>>();
 const childPageCardRefreshPromises = new Map<string, Promise<ChildPageCard>>();
+const notionImageUrlCache = new Map<string, TimedCacheEntry<string>>();
+const notionImageUrlRefreshPromises = new Map<string, Promise<string | null>>();
 const ASSETS_PAGE_ID = "30cbdd8702e080b3851ac635358f809f";
 const ASSETS_PAGE_SLUG = "/ta";
 
@@ -111,9 +129,9 @@ function getNotionClient(): Client {
   return notion;
 }
 
-function normalizePageId(raw: string): string {
+export function normalizePageId(raw: string): string {
   const trimmed = raw.trim();
-  const compact = trimmed.replace(/-/g, "");
+  const compact = compactPageId(trimmed);
 
   if (compact.length === 32) {
     return `${compact.slice(0, 8)}-${compact.slice(8, 12)}-${compact.slice(12, 16)}-${compact.slice(16, 20)}-${compact.slice(20)}`;
@@ -267,23 +285,8 @@ async function withNotionRetry<T>(
   }
 }
 
-function normalizeSlug(raw: string): string {
-  const withoutDomain = raw.trim().replace(/^https?:\/\/[^/]+/i, "");
-  const withoutQuery = withoutDomain.split(/[?#]/)[0] ?? "";
-  const withLeadingSlash = withoutQuery.startsWith("/")
-    ? withoutQuery
-    : `/${withoutQuery}`;
-
-  const cleaned = withLeadingSlash.replace(/\/+/g, "/").replace(/\/$/, "");
-  return cleaned || "/";
-}
-
 export function notionPageTag(slugInput: string): string {
   return `notion-page:${normalizeSlug(slugInput)}`;
-}
-
-function isHiddenRouteSlug(slug: string): boolean {
-  return /-type-tester$/i.test(slug);
 }
 
 export function slugFromSegments(segments?: string[]): string {
@@ -308,6 +311,7 @@ export function getSiteUrl(): string {
 export function invalidateNotionCache(slugInput?: string): void {
   routesCache = undefined;
   childPageCardCache.clear();
+  notionImageUrlCache.clear();
 
   if (typeof slugInput === "string" && slugInput.trim().length > 0) {
     const slug = normalizeSlug(slugInput);
@@ -319,18 +323,27 @@ export function invalidateNotionCache(slugInput?: string): void {
 }
 
 function plainText(richText: RichTextItemResponse[] | undefined): string {
-  if (!richText || richText.length === 0) {
-    return "";
-  }
-
-  return richText.map((item) => item.plain_text).join("");
+  return joinRichText(richText);
 }
 
+type NotionProperties = PageObjectResponse["properties"];
+type NotionProperty = NotionProperties[string];
+
+type StaticRouteMapEntry = {
+  slug?: unknown;
+  pageId?: unknown;
+  title?: unknown;
+  description?: unknown;
+  thumbnailUrl?: unknown;
+  thumbnail?: unknown;
+  thumbnailFallbackUrl?: unknown;
+};
+
 function findProperty(
-  properties: Record<string, any>,
+  properties: NotionProperties,
   preferredName: string,
   fallbacks: string[]
-): any {
+): NotionProperty | undefined {
   const names = [preferredName, ...fallbacks].filter(Boolean);
 
   for (const name of names) {
@@ -350,7 +363,9 @@ function findProperty(
   return undefined;
 }
 
-function getPropertyText(property: any): string | undefined {
+function getPropertyText(
+  property: NotionProperty | undefined
+): string | undefined {
   if (!property) {
     return undefined;
   }
@@ -379,7 +394,9 @@ function getPropertyText(property: any): string | undefined {
   }
 }
 
-function getPropertyFileUrl(property: any): string | undefined {
+function getPropertyFileUrl(
+  property: NotionProperty | undefined
+): string | undefined {
   if (!property) {
     return undefined;
   }
@@ -409,7 +426,7 @@ function getPropertyFileUrl(property: any): string | undefined {
 }
 
 function getFirstFilesPropertyUrl(
-  properties: Record<string, any>
+  properties: NotionProperties
 ): string | undefined {
   for (const value of Object.values(properties)) {
     if (value?.type !== "files") {
@@ -425,17 +442,66 @@ function getFirstFilesPropertyUrl(
   return undefined;
 }
 
+export function normalizeUpstreamImageUrl(
+  raw: string | null | undefined
+): string | null {
+  if (!raw) {
+    return null;
+  }
+
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "https:") {
+      return null;
+    }
+
+    const hostname = parsed.hostname.toLowerCase();
+    if (
+      ALLOWED_NOTION_IMAGE_HOSTS.has(hostname) ||
+      hostname.endsWith(".notion-static.com")
+    ) {
+      return parsed.toString();
+    }
+
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function rememberNotionImageUrl(
+  id: string,
+  rawUrl: string | null | undefined
+): void {
+  const normalizedUrl = normalizeUpstreamImageUrl(rawUrl);
+  if (!normalizedUrl) {
+    return;
+  }
+
+  notionImageUrlCache.set(normalizePageId(id), {
+    value: normalizedUrl,
+    expiresAt: Date.now() + NOTION_IMAGE_URL_CACHE_TTL_MS,
+  });
+}
+
+export function getRememberedNotionImageUrl(id: string): string | undefined {
+  return readTimedCache(notionImageUrlCache.get(normalizePageId(id)));
+}
+
+export function forgetNotionImageUrl(id: string): void {
+  notionImageUrlCache.delete(normalizePageId(id));
+}
+
 function buildNotionImageProxyUrl(
   blockId: string,
-  sourceUrl?: string | null
+  kind?: NotionImageKind
 ): string {
   const proxyPath = `/api/notion-image/${encodeURIComponent(blockId)}`;
-  if (!sourceUrl) {
+  if (!kind) {
     return proxyPath;
   }
 
-  const searchParams = new URLSearchParams({ source: sourceUrl });
-  return `${proxyPath}?${searchParams.toString()}`;
+  return `${proxyPath}?kind=${kind}`;
 }
 
 function resolveCardThumbnailSources(
@@ -445,30 +511,17 @@ function resolveCardThumbnailSources(
   primaryUrl: string;
   fallbackUrl?: string;
 } {
-  try {
-    const parsed = new URL(sourceUrl);
-    const hostname = parsed.hostname.toLowerCase();
-    const isNotionHosted =
-      parsed.protocol === "https:" &&
-      (hostname === "secure.notion-static.com" ||
-        hostname === "prod-files-secure.s3.us-west-2.amazonaws.com" ||
-        hostname.endsWith(".notion-static.com"));
-
-    if (isNotionHosted) {
-      return {
-        primaryUrl: buildNotionImageProxyUrl(pageId),
-        fallbackUrl: buildNotionImageProxyUrl(pageId, parsed.toString()),
-      };
-    }
-
+  const normalizedNotionUrl = normalizeUpstreamImageUrl(sourceUrl);
+  if (normalizedNotionUrl) {
+    rememberNotionImageUrl(pageId, normalizedNotionUrl);
     return {
-      primaryUrl: sourceUrl,
-    };
-  } catch {
-    return {
-      primaryUrl: sourceUrl,
+      primaryUrl: buildNotionImageProxyUrl(pageId, "page"),
     };
   }
+
+  return {
+    primaryUrl: sourceUrl,
+  };
 }
 
 function resolveCardImagePrimarySrc(block: NotionBlock): string | undefined {
@@ -480,18 +533,14 @@ function resolveCardImagePrimarySrc(block: NotionBlock): string | undefined {
     return block.image.external.url;
   }
 
-  return buildNotionImageProxyUrl(block.id);
+  rememberNotionImageUrl(block.id, block.image.file.url);
+  return buildNotionImageProxyUrl(block.id, "block");
 }
 
-function resolveCardImageFallbackSrc(block: NotionBlock): string | undefined {
-  if (block.type !== "image" || block.image.type === "external") {
-    return undefined;
-  }
-
-  return buildNotionImageProxyUrl(block.id, block.image.file.url);
-}
-
-function getPropertyCheckbox(property: any, fallback = true): boolean {
+function getPropertyCheckbox(
+  property: NotionProperty | undefined,
+  fallback = true
+): boolean {
   if (!property) {
     return fallback;
   }
@@ -511,9 +560,7 @@ function getPropertyCheckbox(property: any, fallback = true): boolean {
 }
 
 function extractTitle(page: PageObjectResponse): string {
-  const properties = page.properties as Record<string, any>;
-
-  for (const value of Object.values(properties)) {
+  for (const value of Object.values(page.properties)) {
     if (value?.type === "title") {
       const title = plainText(value.title).trim();
       if (title) {
@@ -526,9 +573,8 @@ function extractTitle(page: PageObjectResponse): string {
 }
 
 function extractDescription(page: PageObjectResponse): string | undefined {
-  const properties = page.properties as Record<string, any>;
   const descriptionProperty = findProperty(
-    properties,
+    page.properties,
     descriptionPropertyName,
     ["description", "Description", "Summary", "Excerpt"]
   );
@@ -540,9 +586,8 @@ function extractThumbnailSources(page: PageObjectResponse): {
   thumbnailUrl?: string;
   thumbnailFallbackUrl?: string;
 } {
-  const properties = page.properties as Record<string, any>;
   const thumbnailProperty = findProperty(
-    properties,
+    page.properties,
     thumbnailPropertyName,
     ["thumbnail", "Thumbnail", "Card Thumbnail", "Preview", "Image"]
   );
@@ -559,7 +604,7 @@ function extractThumbnailSources(page: PageObjectResponse): {
     };
   }
 
-  const firstFilesPropertyUrl = getFirstFilesPropertyUrl(properties);
+  const firstFilesPropertyUrl = getFirstFilesPropertyUrl(page.properties);
   if (firstFilesPropertyUrl) {
     const { primaryUrl, fallbackUrl } = resolveCardThumbnailSources(
       page.id,
@@ -685,7 +730,6 @@ function extractCardThumbnailFromBlocks(blocks: NotionBlock[]): {
 
     return {
       thumbnailUrl: resolveCardImagePrimarySrc(block),
-      thumbnailFallbackUrl: resolveCardImageFallbackSrc(block),
     };
   }
 
@@ -707,10 +751,12 @@ function dedupeRoutes(routes: RouteEntry[]): RouteEntry[] {
 }
 
 function loadStaticRoutes(): RouteEntry[] {
-  const staticEntries = Array.isArray(routeMap) ? routeMap : [];
+  const staticEntries = Array.isArray(routeMap)
+    ? (routeMap as StaticRouteMapEntry[])
+    : [];
 
   const entries: RouteEntry[] = staticEntries
-    .map((entry: any) => {
+    .map((entry) => {
       const pageId = typeof entry.pageId === "string" ? entry.pageId.trim() : "";
       const normalizedPageId = pageId ? normalizePageId(pageId) : "";
       const slug =
@@ -783,7 +829,7 @@ async function loadDatabaseRoutes(): Promise<RouteEntry[]> {
 
       const normalizedPageId = normalizePageId(result.id);
       const isAssetsPage = normalizedPageId === normalizePageId(ASSETS_PAGE_ID);
-      const properties = result.properties as Record<string, any>;
+      const properties = result.properties;
       const slugProperty = findProperty(properties, slugPropertyName, ["slug", "Slug"]);
       const publishedProperty = findProperty(properties, publishedPropertyName, [
         "published",
@@ -1070,6 +1116,10 @@ async function loadBlocks(blockId: string): Promise<NotionBlock[]> {
         continue;
       }
 
+      if (result.type === "image" && result.image.type === "file") {
+        rememberNotionImageUrl(result.id, result.image.file.url);
+      }
+
       const block: NotionBlock = { ...result };
       currentPageBlocks.push(block);
     }
@@ -1225,4 +1275,216 @@ export async function getPageBySlug(slugInput: string): Promise<NotionPageData |
 export async function getAllSlugs(): Promise<string[]> {
   const routes = await getRoutes();
   return routes.map((route) => route.slug);
+}
+
+function collectChildPageIdsFromBlocks(blocks: NotionBlock[]): string[] {
+  const ids: string[] = [];
+
+  function walk(currentBlocks: NotionBlock[]): void {
+    for (const block of currentBlocks) {
+      if (block.type === "child_page") {
+        ids.push(normalizePageId(block.id));
+      }
+
+      if (block.children?.length) {
+        walk(block.children);
+      }
+    }
+  }
+
+  walk(blocks);
+  return ids;
+}
+
+const getPersistentChildPageCardSourceIds = unstable_cache(
+  async (): Promise<string[]> => {
+    const parentSlugs = ["/da", "/ta", "/archive"];
+    const parentPages = await Promise.all(
+      parentSlugs.map((slug) =>
+        getPageBySlugWithProcessCache(slug).catch(() => null)
+      )
+    );
+    const ids = new Set<string>();
+
+    for (const parentPage of parentPages) {
+      if (!parentPage) {
+        continue;
+      }
+
+      for (const id of collectChildPageIdsFromBlocks(parentPage.blocks)) {
+        ids.add(id);
+      }
+    }
+
+    return Array.from(ids);
+  },
+  ["notion-child-page-card-source-ids"],
+  {
+    revalidate: notionCacheTtlSeconds,
+    tags: [
+      NOTION_PAGES_TAG,
+      notionPageTag("/da"),
+      notionPageTag("/ta"),
+      notionPageTag("/archive"),
+    ],
+  }
+);
+
+export const getChildPageCardSourceIds = cache(async (): Promise<Set<string>> => {
+  const ids = await getPersistentChildPageCardSourceIds();
+  return new Set(ids);
+});
+
+function resolvePageHostedImageUrl(pageResponse: PageObjectResponse): string | null {
+  const properties = pageResponse.properties;
+  const thumbnailProperty = findProperty(
+    properties,
+    thumbnailPropertyName,
+    ["thumbnail", "Thumbnail", "Card Thumbnail", "Preview", "Image"]
+  );
+  const propertyUrl = normalizeUpstreamImageUrl(
+    getPropertyFileUrl(thumbnailProperty)
+  );
+
+  if (propertyUrl) {
+    return propertyUrl;
+  }
+
+  const firstFilesPropertyUrl = normalizeUpstreamImageUrl(
+    getFirstFilesPropertyUrl(properties)
+  );
+  if (firstFilesPropertyUrl) {
+    return firstFilesPropertyUrl;
+  }
+
+  if (pageResponse.cover?.type === "file") {
+    return normalizeUpstreamImageUrl(pageResponse.cover.file.url);
+  }
+
+  if (pageResponse.cover?.type === "external") {
+    return normalizeUpstreamImageUrl(pageResponse.cover.external.url);
+  }
+
+  return null;
+}
+
+async function fetchNotionImageSourceUncached(
+  normalizedId: string,
+  kind?: NotionImageKind
+): Promise<string | null> {
+  const client = getNotionClient();
+  let blockLookupError: unknown;
+
+  if (kind !== "page") {
+    try {
+      const blockResponse = await withNotionRetry(
+        `image block fetch (${normalizedId})`,
+        () => client.blocks.retrieve({ block_id: normalizedId })
+      );
+
+      if (
+        isFullBlock(blockResponse) &&
+        blockResponse.object === "block" &&
+        blockResponse.type === "image" &&
+        blockResponse.image.type === "file"
+      ) {
+        const imageUrl = normalizeUpstreamImageUrl(blockResponse.image.file.url);
+        if (imageUrl || kind === "block") {
+          return imageUrl;
+        }
+      } else if (kind === "block") {
+        return null;
+      }
+    } catch (error) {
+      if (kind === "block") {
+        console.error("Failed to resolve Notion image block:", {
+          blockId: normalizedId,
+          blockLookupError: error,
+        });
+        return null;
+      }
+      blockLookupError = error;
+    }
+  }
+
+  try {
+    const pageResponse = await withNotionRetry(
+      `image page fetch (${normalizedId})`,
+      () => client.pages.retrieve({ page_id: normalizedId })
+    );
+
+    if (!isFullPage(pageResponse) || pageResponse.object !== "page") {
+      return null;
+    }
+
+    return resolvePageHostedImageUrl(pageResponse);
+  } catch (error) {
+    if (blockLookupError) {
+      console.error("Failed to resolve Notion image block or page:", {
+        blockId: normalizedId,
+        blockLookupError,
+        pageLookupError: error,
+      });
+    } else {
+      console.error("Failed to resolve Notion image page:", {
+        blockId: normalizedId,
+        pageLookupError: error,
+      });
+    }
+    return null;
+  }
+}
+
+export async function resolveNotionImageSource(
+  rawId: string,
+  kind?: NotionImageKind,
+  options?: { bypassCache?: boolean }
+): Promise<string | null> {
+  const normalizedId = normalizePageId(rawId);
+  const dedupeKey = `${normalizedId}:${kind ?? "auto"}:${options?.bypassCache ? "fresh" : "cached"}`;
+  const existingPromise = notionImageUrlRefreshPromises.get(dedupeKey);
+  if (existingPromise) {
+    return existingPromise;
+  }
+
+  const run = async (): Promise<string | null> => {
+    const resolveFresh = async (): Promise<string | null> => {
+      const resolved = await fetchNotionImageSourceUncached(normalizedId, kind);
+      if (resolved) {
+        rememberNotionImageUrl(normalizedId, resolved);
+      }
+      return resolved;
+    };
+
+    if (options?.bypassCache) {
+      return resolveFresh();
+    }
+
+    const remembered = getRememberedNotionImageUrl(normalizedId);
+    if (remembered) {
+      return remembered;
+    }
+
+    const persistentUrl = await unstable_cache(
+      resolveFresh,
+      ["notion-image-source", normalizedId, kind ?? "auto"],
+      {
+        revalidate: NOTION_IMAGE_URL_CACHE_TTL_SECONDS,
+        tags: [NOTION_PAGES_TAG],
+      }
+    )();
+
+    if (persistentUrl) {
+      rememberNotionImageUrl(normalizedId, persistentUrl);
+    }
+
+    return persistentUrl;
+  };
+
+  const promise = run().finally(() => {
+    notionImageUrlRefreshPromises.delete(dedupeKey);
+  });
+
+  notionImageUrlRefreshPromises.set(dedupeKey, promise);
+  return promise;
 }

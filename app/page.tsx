@@ -19,9 +19,10 @@ const externalLinkFallbacks = {
 } as const;
 
 type InternalHomepageLinkKey = keyof typeof internalLinkCandidates;
+type StaticRouteEntry = { slug?: unknown };
 const routeSlugs = new Set(
-  (Array.isArray(routeMap) ? routeMap : [])
-    .map((entry: any) => (typeof entry?.slug === "string" ? entry.slug.trim() : ""))
+  (Array.isArray(routeMap) ? (routeMap as StaticRouteEntry[]) : [])
+    .map((entry) => (typeof entry?.slug === "string" ? entry.slug.trim() : ""))
     .filter((slug) => slug.length > 0)
 );
 

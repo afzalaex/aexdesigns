@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath, revalidateTag } from "next/cache";
 import {
@@ -6,6 +7,7 @@ import {
   NOTION_ROUTES_TAG,
   notionPageTag,
 } from "@/lib/notion";
+import { normalizeSlug } from "@/lib/notion-utils";
 
 type RevalidateBody = {
   slug?: string;
@@ -13,6 +15,16 @@ type RevalidateBody = {
 
 function readSecretFromRequest(request: NextRequest): string | null {
   return request.headers.get("x-revalidate-secret");
+}
+
+function secretsMatch(provided: string | null, expected: string): boolean {
+  if (!provided) {
+    return false;
+  }
+
+  const providedHash = createHash("sha256").update(provided, "utf8").digest();
+  const expectedHash = createHash("sha256").update(expected, "utf8").digest();
+  return timingSafeEqual(providedHash, expectedHash);
 }
 
 export async function POST(request: NextRequest) {
@@ -25,7 +37,7 @@ export async function POST(request: NextRequest) {
   }
 
   const requestSecret = readSecretFromRequest(request);
-  if (requestSecret !== expectedSecret) {
+  if (!secretsMatch(requestSecret, expectedSecret)) {
     return NextResponse.json({ ok: false, error: "Unauthorized." }, { status: 401 });
   }
 
@@ -33,7 +45,7 @@ export async function POST(request: NextRequest) {
   try {
     const body = (await request.json()) as RevalidateBody;
     if (typeof body.slug === "string" && body.slug.trim().length > 0) {
-      slug = body.slug;
+      slug = normalizeSlug(body.slug);
     }
   } catch {
     // Body is optional.

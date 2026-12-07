@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { SitePage } from "@/components/SitePage";
 import routeMap from "@/content/route-map.json";
 import { getPageBySlug, getSiteUrl, slugFromSegments } from "@/lib/notion";
+import { isHiddenRouteSlug } from "@/lib/notion-utils";
 
 export const revalidate = 3600;
 
@@ -21,7 +22,6 @@ type RouteMapEntry = {
 };
 
 const staticRouteSlugs = new Set(["/typeplayground", "/type-playground"]);
-const hiddenRouteSlugPattern = /-type-tester$/i;
 
 type PageMetadataOverride = {
   title: string;
@@ -228,7 +228,7 @@ function toStaticParams(slugs: string[]): Params[] {
     .filter((slug) => slug.length > 0)
     .filter((slug) => slug !== "/")
     .filter((slug) => !staticRouteSlugs.has(slug))
-    .filter((slug) => !hiddenRouteSlugPattern.test(slug));
+    .filter((slug) => !isHiddenRouteSlug(slug));
 
   const uniqueSlugs = Array.from(new Set(filteredSlugs));
 

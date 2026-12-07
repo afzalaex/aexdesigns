@@ -2,21 +2,9 @@
 
 import { useMemo, useState } from "react";
 import { TypeTester } from "@/components/TypeTester";
+import type { PlaygroundFont } from "@/lib/fonts";
 
-export type PlaygroundFont = {
-  id: string;
-  name: string;
-  fontFamily: string;
-  fontWoff2: string;
-  fontSizePx: number;
-  lineHeight: number;
-  textColor: string;
-  licenseLabel: string;
-  licenseHref: string;
-  glyphCount: number;
-  releaseYear: number;
-  seeMoreHref: string;
-};
+export type { PlaygroundFont };
 
 type TypePlaygroundProps = {
   fonts: PlaygroundFont[];
@@ -57,7 +45,6 @@ export function TypePlayground({ fonts }: TypePlaygroundProps) {
         <TypeTester
           id="typeplayground-tester"
           fontFamily={activeFont.fontFamily}
-          fontWoff2={activeFont.fontWoff2}
           defaultText="Type your own"
           fontSizePx={activeFont.fontSizePx}
           lineHeight={activeFont.lineHeight}

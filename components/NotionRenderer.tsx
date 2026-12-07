@@ -1,8 +1,21 @@
 import type { ReactNode } from "react";
 import type { RichTextItemResponse } from "@notionhq/client/build/src/api-endpoints";
 import routeMap from "@/content/route-map.json";
+import {
+  getDefaultTesterConfigForSlug,
+  getTesterConfigByAlias,
+  getTesterConfigByPath,
+  type TesterConfig,
+} from "@/lib/fonts";
 import { resolveNotionImageFallbackSrc, resolveNotionImagePrimarySrc } from "@/lib/notion-images";
 import type { ChildPageCard, NotionBlock } from "@/lib/notion";
+import {
+  compactPageId,
+  isHiddenRouteSlug,
+  joinRichText,
+  normalizeSlug,
+  slugFromTitle,
+} from "@/lib/notion-utils";
 import {
   getLinkCardPresentation,
   getNotionCardOverride,
@@ -12,14 +25,6 @@ import { IntentPrefetchLink } from "@/components/IntentPrefetchLink";
 import { NotionCardImage, NotionImage } from "@/components/NotionImage";
 import { ScrollRevealItem, SequentialCardGrid } from "@/components/ScrollReveal";
 import { TypeTester } from "@/components/TypeTester";
-
-type TesterConfig = {
-  fontFamily: string;
-  fontWoff2: string;
-  fontSizePx?: number;
-  lineHeight?: number;
-  textColor?: string;
-};
 
 type TesterMarker = {
   alias?: string;
@@ -77,84 +82,8 @@ const expandableParentKeys = new Set([
 ]);
 const cardLayoutParentKeys = new Set(["da", "ta", "archive"]);
 
-const testerConfigs: Record<string, TesterConfig> = {
-  "/typecheck-type-tester": {
-    fontFamily: "TypeCheck",
-    fontWoff2: "/fonts/TypeCheck.woff2",
-    fontSizePx: 50,
-    lineHeight: 1.12,
-    textColor: "#fff",
-  },
-  "/aextract-type-tester": {
-    fontFamily: "Aextract",
-    fontWoff2: "/fonts/Aextract.woff2",
-    fontSizePx: 50,
-    lineHeight: 1.12,
-    textColor: "#fff",
-  },
-  "/nounty-type-tester": {
-    fontFamily: "Nounty",
-    fontWoff2: "/fonts/Nounty.woff2",
-    fontSizePx: 50,
-    lineHeight: 1.12,
-    textColor: "#fff",
-  },
-  "/aexpective-type-tester": {
-    fontFamily: "AEXPECTIVE",
-    fontWoff2: "/fonts/AEXPECTIVE.woff2",
-    fontSizePx: 50,
-    lineHeight: 1.12,
-    textColor: "#fff",
-  },
-  "/aextract36-type-tester": {
-    fontFamily: "AEXTRACT36",
-    fontWoff2: "/fonts/AEXTRACT36.woff2",
-    fontSizePx: 50,
-    lineHeight: 1.12,
-    textColor: "#fff",
-  },
-};
-
-const testerAliasToPath: Record<string, string> = {
-  typecheck: "/typecheck-type-tester",
-  aextract: "/aextract-type-tester",
-  aextract36: "/aextract36-type-tester",
-  nounty: "/nounty-type-tester",
-  aexpective: "/aexpective-type-tester",
-};
-
-const defaultTesterPathByPageSlug: Record<string, string> = {
-  "/typecheck": "/typecheck-type-tester",
-  "/aextract": "/aextract-type-tester",
-  "/aextract36": "/aextract36-type-tester",
-  "/nounty": "/nounty-type-tester",
-  "/aexpective": "/aexpective-type-tester",
-};
-
 const PAGE_ICON_PATH =
   "M4.35645 15.4678H11.6367C13.0996 15.4678 13.8584 14.6953 13.8584 13.2256V7.02539C13.8584 6.0752 13.7354 5.6377 13.1406 5.03613L9.55176 1.38574C8.97754 0.804688 8.50586 0.667969 7.65137 0.667969H4.35645C2.89355 0.667969 2.13477 1.44043 2.13477 2.91016V13.2256C2.13477 14.7021 2.89355 15.4678 4.35645 15.4678ZM4.46582 14.1279C3.80273 14.1279 3.47461 13.7793 3.47461 13.1436V2.99219C3.47461 2.36328 3.80273 2.00781 4.46582 2.00781H7.37793V5.75391C7.37793 6.73145 7.86328 7.20312 8.83398 7.20312H12.5186V13.1436C12.5186 13.7793 12.1836 14.1279 11.5205 14.1279H4.46582ZM8.95703 6.02734C8.67676 6.02734 8.56055 5.9043 8.56055 5.62402V2.19238L12.334 6.02734H8.95703ZM10.4336 9.00098H5.42969C5.16992 9.00098 4.98535 9.19238 4.98535 9.43164C4.98535 9.67773 5.16992 9.86914 5.42969 9.86914H10.4336C10.6797 9.86914 10.8643 9.67773 10.8643 9.43164C10.8643 9.19238 10.6797 9.00098 10.4336 9.00098ZM10.4336 11.2979H5.42969C5.16992 11.2979 4.98535 11.4893 4.98535 11.7354C4.98535 11.9746 5.16992 12.1592 5.42969 12.1592H10.4336C10.6797 12.1592 10.8643 11.9746 10.8643 11.7354C10.8643 11.4893 10.6797 11.2979 10.4336 11.2979Z";
-
-function normalizePageId(raw: string): string {
-  return raw.replace(/-/g, "").toLowerCase();
-}
-
-function normalizeSlug(raw: string): string {
-  const withoutDomain = raw.trim().replace(/^https?:\/\/[^/]+/i, "");
-  const withoutQuery = withoutDomain.split(/[?#]/)[0] ?? "";
-  const withLeadingSlash = withoutQuery.startsWith("/")
-    ? withoutQuery
-    : `/${withoutQuery}`;
-  const cleaned = withLeadingSlash.replace(/\/+/g, "/").replace(/\/$/, "");
-  return cleaned || "/";
-}
-
-function slugFromTitle(title: string): string {
-  const normalized = title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  return normalizeSlug(normalized ? `/${normalized}` : "/");
-}
 
 function slugKey(raw: string): string {
   return raw.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -222,10 +151,10 @@ function buildRouteRenderContext(
     const pageId = typeof entry.pageId === "string" ? entry.pageId.trim() : "";
 
     if (pageId) {
-      slugByPageId.set(normalizePageId(pageId), slug);
+      slugByPageId.set(compactPageId(pageId), slug);
     }
 
-    if (/-type-tester$/i.test(slug)) {
+    if (isHiddenRouteSlug(slug)) {
       continue;
     }
 
@@ -293,7 +222,7 @@ function buildRouteRenderContext(
       continue;
     }
 
-    childPageCardByPageId.set(normalizePageId(card.pageId), {
+    childPageCardByPageId.set(compactPageId(card.pageId), {
       ...card,
       slug: normalizeSlug(card.slug),
     });
@@ -328,12 +257,12 @@ function resolveChildPageCard(
     return null;
   }
 
-  const pageId = normalizePageId(block.id);
+  const pageId = compactPageId(block.id);
   const mappedSlug = routeContext.slugByPageId.get(pageId);
   const card = routeContext.childPageCardByPageId.get(pageId);
   const slug = card?.slug ?? mappedSlug ?? slugFromTitle(block.child_page.title);
 
-  if (/-type-tester$/i.test(slug)) {
+  if (isHiddenRouteSlug(slug)) {
     return null;
   }
 
@@ -453,7 +382,7 @@ function resolveLinkCard(block: NotionBlock): ResolvedChildPageCard | null {
   const title = presentation.title?.trim() || linkTitle || href;
 
   return {
-    id: `block-link-card-${normalizePageId(block.id)}`,
+    id: `block-link-card-${compactPageId(block.id)}`,
     href,
     title,
     description: presentation.description,
@@ -492,10 +421,9 @@ function renderCardGrid(
   return (
     <SequentialCardGrid
       key={key}
-      itemImageSources={cards.map((card) => ({
-        primarySrc: card.thumbnailUrl,
-        fallbackSrc: card.thumbnailFallbackUrl,
-      }))}
+      itemHasImages={cards.map((card) =>
+        Boolean(card.thumbnailUrl || card.thumbnailFallbackUrl)
+      )}
     >
       {cards.map((card) => (
         <ChildPageCardLink
@@ -511,10 +439,6 @@ function renderCardGrid(
       ))}
     </SequentialCardGrid>
   );
-}
-
-function joinRichText(items: RichTextItemResponse[]): string {
-  return items.map((item) => item.plain_text).join("");
 }
 
 function shouldRenderChildPageCards(pageSlug?: string): boolean {
@@ -647,6 +571,24 @@ function normalizeEmbedUrl(rawUrl: string): string {
   }
 }
 
+function isSafeLinkHref(rawHref: string): boolean {
+  const trimmed = rawHref.trim();
+  if (!trimmed) {
+    return false;
+  }
+
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+    return true;
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    return ["http:", "https:", "mailto:", "tel:"].includes(parsed.protocol);
+  } catch {
+    return false;
+  }
+}
+
 function isEmbeddableUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl);
@@ -660,7 +602,7 @@ function testerConfigFromUrl(rawUrl: string): TesterConfig | null {
   try {
     const parsed = new URL(rawUrl, "https://aex.design");
     const pathname = normalizeEmbedPathname(parsed.pathname);
-    return testerConfigs[pathname] ?? null;
+    return getTesterConfigByPath(pathname);
   } catch {
     return null;
   }
@@ -724,30 +666,16 @@ function parseImageCaptionDirectives(text: string): ImageCaptionDirectives {
   };
 }
 
-function testerConfigFromAlias(alias: string): TesterConfig | null {
-  const normalizedAlias = alias.trim().toLowerCase();
-  if (!normalizedAlias) {
-    return null;
-  }
-
-  const mappedPath =
-    testerAliasToPath[normalizedAlias] ??
-    (normalizedAlias.startsWith("/") ? normalizedAlias : `/${normalizedAlias}`);
-
-  return testerConfigs[mappedPath] ?? null;
-}
-
 function testerConfigFromMarker(marker: TesterMarker, pageSlug?: string): TesterConfig | null {
   if (marker.alias) {
-    return testerConfigFromAlias(marker.alias);
+    return getTesterConfigByAlias(marker.alias);
   }
 
   if (!pageSlug) {
     return null;
   }
 
-  const defaultTesterPath = defaultTesterPathByPageSlug[pageSlug];
-  return defaultTesterPath ? testerConfigs[defaultTesterPath] ?? null : null;
+  return getDefaultTesterConfigForSlug(pageSlug);
 }
 
 function textWithLineBreaks(text: string, keyBase: string): ReactNode {
@@ -772,7 +700,7 @@ function RichText({ items }: { items: RichTextItemResponse[] }) {
         const visibleText = item.plain_text || item.href || "";
         let node: ReactNode = textWithLineBreaks(visibleText, `rt-${index}`);
 
-        if (item.href) {
+        if (item.href && isSafeLinkHref(item.href)) {
           const internal = isInternalHref(item.href);
           const href = internal ? toInternalHref(item.href) : item.href;
 
@@ -1156,14 +1084,39 @@ function Block({
       );
     }
 
-    case "bookmark":
+    case "bookmark": {
+      const bookmarkUrl = block.bookmark.url;
+      if (!isSafeLinkHref(bookmarkUrl)) {
+        return reveal(
+          <p id={blockDomId(block.id)} className="notion-text notion-text__content notion-semantic-string">
+            {bookmarkUrl}
+          </p>
+        );
+      }
+
+      const internal = isInternalHref(bookmarkUrl);
+      const href = internal ? toInternalHref(bookmarkUrl) : bookmarkUrl;
+
       return reveal(
         <p id={blockDomId(block.id)} className="notion-text notion-text__content notion-semantic-string">
-          <a href={block.bookmark.url} className="notion-link link" data-link-uri={block.bookmark.url}>
-            {block.bookmark.url}
-          </a>
+          {internal ? (
+            <IntentPrefetchLink href={href} className="notion-link link" data-link-uri={href}>
+              {bookmarkUrl}
+            </IntentPrefetchLink>
+          ) : (
+            <a
+              href={href}
+              className="notion-link link"
+              data-link-uri={href}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {bookmarkUrl}
+            </a>
+          )}
         </p>
       );
+    }
 
     case "embed": {
       const captionText = joinRichText(block.embed.caption).trim();
@@ -1185,14 +1138,20 @@ function Block({
       }
 
       if (isEmbeddableUrl(embedUrl)) {
+        const isSameOriginEmbed = isInternalHref(embedUrl);
+        const sandboxFlags = isSameOriginEmbed
+          ? "allow-scripts allow-popups allow-forms"
+          : "allow-scripts allow-popups allow-forms allow-same-origin";
+
         return reveal(
           <figure id={blockDomId(block.id)} className="notion-embed page-width notion-block aex-generic-embed">
             <span className="notion-embed__container__wrapper">
               <span className="notion-embed__container">
                 <iframe
                   src={embedUrl}
-                  title={embedUrl}
-                  sandbox="allow-scripts allow-popups allow-forms allow-same-origin allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation"
+                  title={captionText || "Embedded content"}
+                  sandbox={sandboxFlags}
+                  referrerPolicy="strict-origin-when-cross-origin"
                   allowFullScreen
                   loading="lazy"
                   frameBorder={0}
@@ -1208,12 +1167,24 @@ function Block({
         );
       }
 
+      const safeFallbackHref = isSafeLinkHref(embedUrl) ? embedUrl : null;
+
       return reveal(
         <section id={blockDomId(block.id)} className="notion-embed page-width notion-block">
           <p className="notion-text notion-text__content notion-semantic-string">
-            <a href={embedUrl} className="notion-link link" data-link-uri={embedUrl}>
-              {embedUrl}
-            </a>
+            {safeFallbackHref ? (
+              <a
+                href={safeFallbackHref}
+                className="notion-link link"
+                data-link-uri={safeFallbackHref}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {embedUrl}
+              </a>
+            ) : (
+              embedUrl
+            )}
           </p>
           {captionText ? (
             <figcaption className="notion-caption notion-semantic-string">
@@ -1228,7 +1199,7 @@ function Block({
       const resolvedChildPageCard = resolveChildPageCard(block, routeContext);
       const slug = resolvedChildPageCard?.href ?? slugFromTitle(block.child_page.title);
 
-      if (/-type-tester$/i.test(slug)) {
+      if (isHiddenRouteSlug(slug)) {
         return null;
       }
 
@@ -1340,7 +1311,6 @@ function TesterFigure({
       <TypeTester
         id={id}
         fontFamily={testerConfig.fontFamily}
-        fontWoff2={testerConfig.fontWoff2}
         fontSizePx={testerConfig.fontSizePx}
         lineHeight={testerConfig.lineHeight}
         textColor={testerConfig.textColor}

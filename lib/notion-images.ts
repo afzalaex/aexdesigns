@@ -2,15 +2,9 @@ import type { NotionBlock } from "@/lib/notion";
 
 function buildNotionImageProxyUrl(
   blockId: string,
-  sourceUrl?: string | null
+  kind: "block" | "page" = "block"
 ): string {
-  const proxyPath = `/api/notion-image/${encodeURIComponent(blockId)}`;
-  if (!sourceUrl) {
-    return proxyPath;
-  }
-
-  const searchParams = new URLSearchParams({ source: sourceUrl });
-  return `${proxyPath}?${searchParams.toString()}`;
+  return `/api/notion-image/${encodeURIComponent(blockId)}?kind=${kind}`;
 }
 
 export function resolveNotionImagePrimarySrc(block: NotionBlock): string | null {
@@ -22,15 +16,11 @@ export function resolveNotionImagePrimarySrc(block: NotionBlock): string | null 
     return block.image.external.url;
   }
 
-  return buildNotionImageProxyUrl(block.id);
+  return buildNotionImageProxyUrl(block.id, "block");
 }
 
 export function resolveNotionImageFallbackSrc(
-  block: NotionBlock
+  _block: NotionBlock
 ): string | undefined {
-  if (block.type !== "image" || block.image.type === "external") {
-    return undefined;
-  }
-
-  return buildNotionImageProxyUrl(block.id, block.image.file.url);
+  return undefined;
 }

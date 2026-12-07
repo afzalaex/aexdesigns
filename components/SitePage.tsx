@@ -8,14 +8,22 @@ import { NotionRenderer } from "@/components/NotionRenderer";
 import { ScrollRevealItem, ScrollRevealScope } from "@/components/ScrollReveal";
 import everyDaysCollection2026 from "@/public/data/collection-2026.json";
 import {
+  getChildPageCardSourceIds,
   getChildPageCards,
-  getPageBySlug,
   getRoutes,
+  normalizePageId as formatNotionPageId,
   type ChildPageCardSeed,
   type NotionBlock,
   type NotionPageData,
   type RouteEntry,
 } from "@/lib/notion";
+import {
+  compactPageId,
+  isHiddenRouteSlug,
+  joinRichText,
+  normalizeSlug,
+  slugFromTitle,
+} from "@/lib/notion-utils";
 
 function toPageClass(slug: string): string {
   if (slug === "/") {
@@ -68,42 +76,8 @@ function getLatestEveryDaysArtworkId(): number | null {
 
   return latestId > 0 ? latestId : null;
 }
-function joinRichTextPlainText(
-  items: Array<{ plain_text?: string }> | undefined
-): string {
-  if (!items || items.length === 0) {
-    return "";
-  }
-
-  return items.map((item) => item.plain_text ?? "").join("");
-}
-
 function normalizeCanvasMarker(value: string): string {
   return value.toLowerCase().replace(/\s+/g, " ").trim();
-}
-
-function normalizePageId(value: string): string {
-  return value.replace(/-/g, "").trim().toLowerCase();
-}
-
-function normalizeSlug(value: string): string {
-  const withoutDomain = value.trim().replace(/^https?:\/\/[^/]+/i, "");
-  const withoutQuery = withoutDomain.split(/[?#]/)[0] ?? "";
-  const withLeadingSlash = withoutQuery.startsWith("/")
-    ? withoutQuery
-    : `/${withoutQuery}`;
-  const cleaned = withLeadingSlash.replace(/\/+/g, "/").replace(/\/$/, "");
-
-  return cleaned || "/";
-}
-
-function slugFromTitle(title: string): string {
-  const normalized = title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-
-  return normalizeSlug(normalized ? `/${normalized}` : "/");
 }
 
 function shouldRenderChildPageCards(pageSlug: string): boolean {
@@ -112,19 +86,19 @@ function shouldRenderChildPageCards(pageSlug: string): boolean {
 
 function blockPlainText(block: NotionBlock): string {
   if (block.type === "paragraph") {
-    return joinRichTextPlainText(block.paragraph.rich_text);
+    return joinRichText(block.paragraph.rich_text);
   }
 
   if (block.type === "heading_1") {
-    return joinRichTextPlainText(block.heading_1.rich_text);
+    return joinRichText(block.heading_1.rich_text);
   }
 
   if (block.type === "heading_2") {
-    return joinRichTextPlainText(block.heading_2.rich_text);
+    return joinRichText(block.heading_2.rich_text);
   }
 
   if (block.type === "heading_3") {
-    return joinRichTextPlainText(block.heading_3.rich_text);
+    return joinRichText(block.heading_3.rich_text);
   }
 
   return "";
@@ -136,7 +110,7 @@ function isEveryDaysCanvasMarker(block: NotionBlock): boolean {
   }
 
   return everyDaysCanvasMarkers.has(
-    normalizeCanvasMarker(joinRichTextPlainText(block.paragraph.rich_text))
+    normalizeCanvasMarker(joinRichText(block.paragraph.rich_text))
   );
 }
 
@@ -210,17 +184,17 @@ function collectChildPageCardSeeds(
   routeEntries: RouteEntry[]
 ): ChildPageCardSeed[] {
   const routeByPageId = new Map(
-    routeEntries.map((route) => [normalizePageId(route.pageId), route])
+    routeEntries.map((route) => [compactPageId(route.pageId), route])
   );
   const seeds: ChildPageCardSeed[] = [];
 
   function walk(currentBlocks: NotionBlock[]): void {
     for (const block of currentBlocks) {
       if (block.type === "child_page") {
-        const route = routeByPageId.get(normalizePageId(block.id));
+        const route = routeByPageId.get(compactPageId(block.id));
         const slug = route?.slug ?? slugFromTitle(block.child_page.title);
 
-        if (!/-type-tester$/i.test(slug)) {
+        if (!isHiddenRouteSlug(slug)) {
           seeds.push({
             pageId: block.id,
             slug,
@@ -243,25 +217,6 @@ function collectChildPageCardSeeds(
   return seeds;
 }
 
-function collectChildPageIds(blocks: NotionBlock[]): Set<string> {
-  const ids = new Set<string>();
-
-  function walk(currentBlocks: NotionBlock[]): void {
-    for (const block of currentBlocks) {
-      if (block.type === "child_page") {
-        ids.add(normalizePageId(block.id));
-      }
-
-      if (block.children?.length) {
-        walk(block.children);
-      }
-    }
-  }
-
-  walk(blocks);
-  return ids;
-}
-
 function collectCardPreviewHiddenBlockIds(blocks: NotionBlock[]): Set<string> {
   const hiddenBlockIds = new Set<string>();
   let firstParagraphHidden = false;
@@ -269,7 +224,7 @@ function collectCardPreviewHiddenBlockIds(blocks: NotionBlock[]): Set<string> {
 
   for (const block of blocks) {
     if (!firstParagraphHidden && block.type === "paragraph") {
-      const text = joinRichTextPlainText(block.paragraph.rich_text).trim();
+      const text = joinRichText(block.paragraph.rich_text).trim();
       if (text.length > 0) {
         hiddenBlockIds.add(block.id);
         firstParagraphHidden = true;
@@ -291,24 +246,10 @@ function collectCardPreviewHiddenBlockIds(blocks: NotionBlock[]): Set<string> {
 }
 
 async function isChildPageCardSourcePage(pageId: string): Promise<boolean> {
-  const parentPages = await Promise.all(
-    Array.from(childPageCardParentSlugs, (slug) =>
-      getPageBySlug(slug).catch(() => null)
-    )
+  const cardSourceIds = await getChildPageCardSourceIds().catch(
+    () => new Set<string>()
   );
-  const normalizedPageId = normalizePageId(pageId);
-
-  for (const parentPage of parentPages) {
-    if (!parentPage) {
-      continue;
-    }
-
-    if (collectChildPageIds(parentPage.blocks).has(normalizedPageId)) {
-      return true;
-    }
-  }
-
-  return false;
+  return cardSourceIds.has(formatNotionPageId(pageId));
 }
 
 const topActionBySlug: Record<string, TopActionConfig> = {

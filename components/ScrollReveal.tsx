@@ -13,11 +13,11 @@ import {
   type ReactNode,
 } from "react";
 
-const initialRevealOffsetPx = 800;
-const sequentialRevealGapMs = 70;
-const imageReadyTimeoutMs = 3000;
+const initialRevealOffsetPx = 320;
+const sequentialRevealGapMs = 45;
+const imageReadyTimeoutMs = 800;
 const cardRevealObserverMarginPx = 120;
-const gridImageLoadOffsetPx = initialRevealOffsetPx;
+const gridImageLoadOffsetPx = 800;
 
 type SequentialCardGridImageSource = {
   primarySrc?: string;
@@ -89,17 +89,16 @@ function shouldSkipTargetImageWait(target: HTMLElement): boolean {
 function waitForImageReady(image: HTMLImageElement): Promise<void> {
   const source = image.currentSrc || image.src;
 
-  if (!source || image.complete) {
+  if (!source || image.loading === "lazy" || image.complete) {
     return Promise.resolve();
   }
 
   return new Promise((resolve) => {
-    const loader = new window.Image();
     let timeoutId: number | null = null;
 
     const finish = () => {
-      loader.removeEventListener("load", finish);
-      loader.removeEventListener("error", finish);
+      image.removeEventListener("load", finish);
+      image.removeEventListener("error", finish);
 
       if (timeoutId !== null) {
         window.clearTimeout(timeoutId);
@@ -109,12 +108,10 @@ function waitForImageReady(image: HTMLImageElement): Promise<void> {
     };
 
     timeoutId = window.setTimeout(finish, imageReadyTimeoutMs);
-    loader.addEventListener("load", finish, { once: true });
-    loader.addEventListener("error", finish, { once: true });
-    loader.decoding = "async";
-    loader.src = source;
+    image.addEventListener("load", finish, { once: true });
+    image.addEventListener("error", finish, { once: true });
 
-    if (loader.complete) {
+    if (image.complete) {
       finish();
     }
   });
@@ -314,7 +311,7 @@ export function ScrollRevealScope({ children }: { children: ReactNode }) {
       await waitFrame();
 
       if ("fonts" in document) {
-        await document.fonts.ready;
+        await Promise.race([document.fonts.ready, waitMs(400)]);
       }
 
       for (const target of initialTargets) {
@@ -346,7 +343,7 @@ export function ScrollRevealScope({ children }: { children: ReactNode }) {
       initialGridSetRef.current = new Set();
       initialBatchReadyRef.current = true;
     };
-  }, []);
+  }, [updateInitialBatchReady]);
 
   return (
     <GridRevealSequenceContext.Provider value={gridSequenceRegistrar}>
@@ -375,9 +372,11 @@ export function ScrollRevealItem({
 
 export function SequentialCardGrid({
   children,
+  itemHasImages,
   itemImageSources,
 }: {
   children: ReactNode;
+  itemHasImages?: boolean[];
   itemImageSources?: SequentialCardGridImageSource[];
 }) {
   const gridSequenceRegistrar = useContext(GridRevealSequenceContext);
@@ -385,16 +384,15 @@ export function SequentialCardGrid({
   const readyImagesRef = useRef(new Set<number>());
   const hasMarkedSettledRef = useRef(false);
   const childNodes = Children.toArray(children);
-  const imageSourceKey = (itemImageSources ?? [])
-    .map((source) => `${source?.primarySrc ?? ""}|${source?.fallbackSrc ?? ""}`)
-    .join("::");
-  let trackedImageCount = 0;
-
-  childNodes.forEach((_child, index) => {
-    if (hasImageSource(itemImageSources?.[index])) {
-      trackedImageCount += 1;
-    }
-  });
+  const resolvedImageFlags = childNodes.map((_child, index) =>
+    itemHasImages !== undefined
+      ? Boolean(itemHasImages[index])
+      : hasImageSource(itemImageSources?.[index])
+  );
+  const imageSourceKey = resolvedImageFlags
+    .map((hasImage) => (hasImage ? "1" : "0"))
+    .join("");
+  const trackedImageCount = resolvedImageFlags.filter(Boolean).length;
 
   const [shouldLoadImages, setShouldLoadImages] = useState(false);
   const [readyImageCount, setReadyImageCount] = useState(0);
@@ -516,7 +514,7 @@ export function SequentialCardGrid({
     (!isInitialBatchMember || !!gridSequenceRegistrar?.isInitialBatchReady());
 
   const reportImageReady = (index: number) => {
-    if (!hasImageSource(itemImageSources?.[index])) {
+    if (!resolvedImageFlags[index]) {
       return;
     }
 

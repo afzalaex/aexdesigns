@@ -83,6 +83,11 @@ export function MinimalScrollListbox({
   }, []);
 
   useLayoutEffect(() => {
+    const viewport = viewportRef.current;
+    if (viewport) {
+      const selected = viewport.querySelector<HTMLElement>('[aria-selected="true"]');
+      selected?.scrollIntoView({ block: "nearest" });
+    }
     syncScrollbar();
   }, [children, hasOverflow, syncScrollbar]);
 
@@ -165,6 +170,45 @@ export function MinimalScrollListbox({
     }
   }
 
+  function handleListKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    const viewport = viewportRef.current;
+    if (!viewport) {
+      return;
+    }
+
+    const options = Array.from(
+      viewport.querySelectorAll<HTMLElement>('[role="option"]:not([disabled])')
+    );
+    if (options.length === 0) {
+      return;
+    }
+
+    const currentIndex = options.indexOf(document.activeElement as HTMLElement);
+    let nextIndex = -1;
+
+    switch (event.key) {
+      case "ArrowDown":
+        nextIndex = currentIndex === -1 ? 0 : Math.min(currentIndex + 1, options.length - 1);
+        break;
+      case "ArrowUp":
+        nextIndex = currentIndex <= 0 ? 0 : currentIndex - 1;
+        break;
+      case "Home":
+        nextIndex = 0;
+        break;
+      case "End":
+        nextIndex = options.length - 1;
+        break;
+      default:
+        return;
+    }
+
+    event.preventDefault();
+    const targetOption = options[nextIndex];
+    targetOption.focus();
+    targetOption.scrollIntoView({ block: "nearest" });
+  }
+
   return (
     <div className={styles.selectorMenuShell}>
       <div
@@ -174,6 +218,7 @@ export function MinimalScrollListbox({
         role="listbox"
         aria-label={ariaLabel}
         onScroll={syncScrollbar}
+        onKeyDown={handleListKeyDown}
       >
         {children}
       </div>

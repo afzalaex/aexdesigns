@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { CardImageSequenceContext } from "./ScrollReveal";
 
 type NotionImageProps = {
@@ -25,6 +25,18 @@ function BaseNotionImage({
   );
   const [isLoaded, setIsLoaded] = useState(false);
   const hasReportedReadyRef = useRef(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const reportImageReadyRef = useRef(reportImageReady);
+  reportImageReadyRef.current = reportImageReady;
+
+  const markImageReady = useCallback(() => {
+    if (hasReportedReadyRef.current) {
+      return;
+    }
+
+    hasReportedReadyRef.current = true;
+    reportImageReadyRef.current?.();
+  }, []);
 
   useEffect(() => {
     hasReportedReadyRef.current = false;
@@ -32,23 +44,48 @@ function BaseNotionImage({
     setSrc(shouldLoad ? primarySrc || fallbackSrc || "" : "");
   }, [shouldLoad, primarySrc, fallbackSrc]);
 
-  if (!src) {
-    return null;
-  }
+  useEffect(() => {
+    const img = imgRef.current;
 
-  const markImageReady = () => {
-    if (hasReportedReadyRef.current) {
+    if (!shouldLoad || !src || !img) {
       return;
     }
 
-    hasReportedReadyRef.current = true;
-    reportImageReady?.();
-  };
+    if (!(img.complete && img.naturalWidth > 0)) {
+      return;
+    }
+
+    let cancelled = false;
+    let outerFrameId = 0;
+    let innerFrameId = 0;
+
+    outerFrameId = window.requestAnimationFrame(() => {
+      innerFrameId = window.requestAnimationFrame(() => {
+        if (cancelled) {
+          return;
+        }
+
+        setIsLoaded(true);
+        markImageReady();
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(outerFrameId);
+      window.cancelAnimationFrame(innerFrameId);
+    };
+  }, [src, shouldLoad, markImageReady]);
+
+  if (!src) {
+    return null;
+  }
 
   const shouldReveal = isLoaded && shouldRevealInSequence;
 
   return (
     <img
+      ref={imgRef}
       src={src}
       alt={alt}
       loading={eager ? "eager" : "lazy"}
@@ -64,16 +101,6 @@ function BaseNotionImage({
       onLoad={() => {
         setIsLoaded(true);
         markImageReady();
-      }}
-      ref={(img) => {
-        if (img?.complete && img.naturalWidth > 0 && !isLoaded) {
-          window.requestAnimationFrame(() => {
-            window.requestAnimationFrame(() => {
-              setIsLoaded(true);
-              markImageReady();
-            });
-          });
-        }
       }}
       onError={() => {
         if (fallbackSrc && src !== fallbackSrc) {

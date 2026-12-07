@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
 import routeMap from "@/content/route-map.json";
+import { normalizeSlug } from "@/lib/notion-utils";
 import { IntentPrefetchLink } from "./IntentPrefetchLink";
 
 type RouteMapEntry = {
@@ -68,16 +69,6 @@ const virtualParentBySlug: Record<string, BreadcrumbItem> = {
   "/typecheck": { href: "/ta", label: "Tools/Assets" },
   "/typeplayground": { href: "/ta", label: "Tools/Assets" },
 };
-
-function normalizeSlug(raw: string): string {
-  const withoutQuery = raw.trim().split(/[?#]/)[0] ?? "";
-  const withLeadingSlash = withoutQuery.startsWith("/")
-    ? withoutQuery
-    : `/${withoutQuery}`;
-  const cleaned = withLeadingSlash.replace(/\/+/g, "/").replace(/\/$/, "");
-
-  return cleaned || "/";
-}
 
 const routeTitleBySlug = new Map<string, string>();
 
@@ -239,7 +230,7 @@ export function SiteSocialFooter() {
       });
     });
 
-    const fallbackTimer = window.setTimeout(show, 5000);
+    const fallbackTimer = window.setTimeout(show, 1500);
 
     return () => {
       cancelled = true;
