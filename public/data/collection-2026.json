@@ -1,9 +1,15 @@
 {
   "artworks": [
     {
+      "id": 1061,
+      "file": "1061.js",
+      "name": "Distortia",
+      "description": "Click to evolve"
+    },
+    {
       "id": 1060,
-      "file": "1060.js",
       "name": "Rayector",
+      "file": "1060.js",
       "description": "Click to evolve"
     },
     {
