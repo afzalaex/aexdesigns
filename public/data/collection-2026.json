@@ -1,9 +1,15 @@
 {
   "artworks": [
     {
+      "id": 1069,
+      "file": "1069.js",
+      "name": "Twistate",
+      "description": "Click to evolve"
+    },
+    {
       "id": 1068,
-      "file": "1068.js",
       "name": "Polytract",
+      "file": "1068.js",
       "description": "Click to evolve"
     },
     {
